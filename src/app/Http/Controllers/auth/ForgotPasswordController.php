@@ -6,12 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Hash;
+
 use Illuminate\Support\Facades\Session;
 use Carbon\Carbon;
 
 class ForgotPasswordController extends Controller
 {
+    /*
+    |--------------------------------------------------------------------------
+    | STEP 1 - VERIFY EMAIL
+    |--------------------------------------------------------------------------
+    */
     public function showEmailForm()
     {
         return view('auth.forgot-email');
@@ -21,6 +26,8 @@ class ForgotPasswordController extends Controller
     {
         $request->validate([
             'email' => 'required|email|exists:users,email',
+        ], [
+            'email.exists' => 'Email tidak terdaftar di sistem kami.',
         ]);
 
         $user = User::where('email', $request->email)->first();
@@ -32,10 +39,10 @@ class ForgotPasswordController extends Controller
             'reset_pin_expired_at' => Carbon::now()->addMinutes(10),
         ]);
 
-        // Kirim email sederhana
-        Mail::raw("Kode reset password Anda adalah: $pin", function ($message) use ($user) {
+        // Kirim email
+        Mail::raw("Kode reset password Anda adalah: $pin\n\nKode ini berlaku selama 10 menit.\nJika Anda tidak meminta reset password, abaikan email ini.", function ($message) use ($user) {
             $message->to($user->email)
-                    ->subject('Reset Password PIN');
+                    ->subject('Reset Password PIN - Terra Trail');
         });
 
         Session::put('reset_email', $user->email);
@@ -43,8 +50,17 @@ class ForgotPasswordController extends Controller
         return redirect('/verify-pin');
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | STEP 2 - VERIFY 5-DIGIT PIN
+    |--------------------------------------------------------------------------
+    */
     public function showPinForm()
     {
+        if (!Session::has('reset_email')) {
+            return redirect()->route('forgot.password');
+        }
+
         return view('auth.verify-pin');
     }
 
@@ -62,14 +78,26 @@ class ForgotPasswordController extends Controller
                     ->first();
 
         if (!$user) {
-            return back()->withErrors(['pin' => 'PIN tidak valid atau kadaluarsa']);
+            return back()->withErrors(['pin' => 'PIN tidak valid atau sudah kadaluarsa. Silakan coba lagi.']);
         }
+
+        // Mark pin as verified
+        Session::put('reset_pin_verified', true);
 
         return redirect('/reset-password');
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | STEP 3 - SET NEW PASSWORD
+    |--------------------------------------------------------------------------
+    */
     public function showResetForm()
     {
+        if (!Session::has('reset_email') || !Session::has('reset_pin_verified')) {
+            return redirect()->route('forgot.password');
+        }
+
         return view('auth.reset-password');
     }
 
@@ -83,14 +111,18 @@ class ForgotPasswordController extends Controller
 
         $user = User::where('email', $email)->first();
 
+        if (!$user) {
+            return redirect()->route('forgot.password');
+        }
+
         $user->update([
-            'password' => Hash::make($request->password),
+            'password' => $request->password,
             'reset_pin' => null,
             'reset_pin_expired_at' => null,
         ]);
 
-        Session::forget('reset_email');
+        Session::forget(['reset_email', 'reset_pin_verified']);
 
-        return redirect('/login')->with('success', 'Password berhasil diubah.');
+        return redirect('/login')->with('success', 'Password berhasil diubah! Silakan login.');
     }
 }

@@ -18,6 +18,10 @@ class User extends Authenticatable
         'phone',
         'address',
         'is_active',
+        'google_id',
+        'google_avatar',
+        'reset_pin',
+        'reset_pin_expired_at',
     ];
 
     protected $hidden = [

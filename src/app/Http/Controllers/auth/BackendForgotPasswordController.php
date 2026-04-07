@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Hash;
+
 use Illuminate\Support\Facades\Session;
 use Carbon\Carbon;
 
@@ -91,6 +91,8 @@ class BackendForgotPasswordController extends Controller
             ]);
         }
 
+        Session::put('backend_pin_verified', true);
+
         return redirect()->route('backend.reset.password');
     }
 
@@ -101,7 +103,7 @@ class BackendForgotPasswordController extends Controller
     */
     public function showResetForm()
     {
-        if (!Session::has('backend_reset_email')) {
+        if (!Session::has('backend_reset_email') || !Session::has('backend_pin_verified')) {
             return redirect()->route('backend.forgot.password');
         }
 
@@ -123,12 +125,12 @@ class BackendForgotPasswordController extends Controller
         }
 
         $user->update([
-            'password' => Hash::make($request->password),
+            'password' => $request->password,
             'reset_pin' => null,
             'reset_pin_expired_at' => null,
         ]);
 
-        Session::forget('backend_reset_email');
+        Session::forget(['backend_reset_email', 'backend_pin_verified']);
 
         return redirect()->route('backend.login')
             ->with('success', 'Password backend berhasil diubah.');
