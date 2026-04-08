@@ -67,3 +67,4 @@ password : [123456]
 ## framework:
 laravel 12
 tailwind css
+saya juga menggunakan docker
