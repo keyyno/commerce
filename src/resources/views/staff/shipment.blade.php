@@ -134,6 +134,12 @@
                                            class="border border-gray-200 rounded-xl px-3 py-2 w-full text-sm focus:ring-2 focus:ring-blue-500 outline-none">
                                 </div>
                                 
+                                <div>
+                                    <label class="text-xs text-gray-500 block mb-1">Estimasi Sampai</label>
+                                    <input type="date" name="estimated_arrival_at" 
+                                           class="border border-gray-200 rounded-xl px-3 py-2 w-full text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                
                                 <button type="submit" 
                                         class="w-full bg-blue-600 text-white py-2.5 rounded-xl hover:bg-blue-700 transition font-medium text-sm shadow-sm flex items-center justify-center gap-2">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>

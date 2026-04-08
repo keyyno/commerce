@@ -15,7 +15,7 @@ class StaffDashboardController extends Controller
         $today = Carbon::today();
 
         // Stats cards
-        $totalSalesToday = Revenue::whereDate('created_at', $today)->sum('amount');
+        $totalSalesToday = Revenue::active()->whereDate('created_at', $today)->sum('amount');
         $incomingOrders  = Order::where('status', 'pending')->count();
         $productOrders   = Order::whereIn('status', ['confirmed', 'processing', 'packed'])->count();
         $pendingVerification = Order::where('status', 'pending')

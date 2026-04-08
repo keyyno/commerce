@@ -163,6 +163,8 @@ Route::middleware('auth')->prefix('user')->name('user.')->group(function () {
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::post('/orders/{order}/payment', [OrderController::class, 'uploadPayment'])->name('orders.payment');
     Route::post('/orders/{order}/delivery', [OrderController::class, 'confirmDelivery'])->name('orders.delivery');
+    Route::post('/orders/{order}/refund', [OrderController::class, 'requestRefund'])->name('orders.refund');
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
     // Profile & Addresses
     Route::get('/profile', [AddressController::class, 'index'])->name('profile');
@@ -279,6 +281,14 @@ Route::prefix('staff')
              ->name('verify-delivery.confirm');
         Route::patch('/verify-delivery/{order}/reject', [StaffOrderController::class, 'rejectDelivery'])
              ->name('verify-delivery.reject');
+
+        // Refund Management
+        Route::get('/refunds', [StaffOrderController::class, 'refunds'])
+             ->name('refunds');
+        Route::patch('/refunds/{order}/approve', [StaffOrderController::class, 'approveRefund'])
+             ->name('refunds.approve');
+        Route::patch('/refunds/{order}/reject', [StaffOrderController::class, 'rejectRefund'])
+             ->name('refunds.reject');
 
         // Report
         Route::get('/report', [StaffOrderController::class, 'report'])

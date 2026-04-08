@@ -10,7 +10,7 @@ class AdminRevenueController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Revenue::with('order')->latest();
+        $query = Revenue::active()->with('order')->latest();
 
         if ($request->filled('month')) {
             $query->whereMonth('created_at', $request->month);
@@ -21,11 +21,11 @@ class AdminRevenueController extends Controller
         }
 
         $revenues     = $query->paginate(15);
-        $totalRevenue = Revenue::sum('amount');
-        $monthRevenue = Revenue::whereMonth('created_at', now()->month)
+        $totalRevenue = Revenue::active()->sum('amount');
+        $monthRevenue = Revenue::active()->whereMonth('created_at', now()->month)
                                ->whereYear('created_at', now()->year)
                                ->sum('amount');
-        $todayRevenue = Revenue::whereDate('created_at', today())->sum('amount');
+        $todayRevenue = Revenue::active()->whereDate('created_at', today())->sum('amount');
 
         return view('admin.revenue.index', compact('revenues', 'totalRevenue', 'monthRevenue', 'todayRevenue'));
     }

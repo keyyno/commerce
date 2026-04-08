@@ -30,6 +30,11 @@ class Order extends Model
         'confirmed_at',
         'shipped_at',
         'delivered_at',
+        'estimated_arrival_at',
+        'refund_requested_at',
+        'refund_reason',
+        'refund_proof',
+        'refund_status',
     ];
 
     protected $casts = [
@@ -41,6 +46,8 @@ class Order extends Model
         'confirmed_at'  => 'datetime',
         'shipped_at'    => 'datetime',
         'delivered_at'  => 'datetime',
+        'estimated_arrival_at' => 'datetime',
+        'refund_requested_at'  => 'datetime',
     ];
 
     /*
@@ -120,6 +127,55 @@ class Order extends Model
     | HELPERS
     |--------------------------------------------------------------------------
     */
+    /**
+     * Get the payment deadline (7 minutes after order creation)
+     */
+    public function getPaymentDeadlineAttribute()
+    {
+        return $this->created_at->copy()->addMinutes(7);
+    }
+
+    /**
+     * Check if payment time has expired
+     */
+    public function getIsPaymentExpiredAttribute()
+    {
+        return $this->status === 'pending'
+            && !$this->payment_proof
+            && now()->greaterThanOrEqualTo($this->payment_deadline);
+    }
+
+    /**
+     * Get remaining seconds until payment deadline
+     */
+    public function getRemainingSecondsAttribute()
+    {
+        if ($this->payment_proof || $this->status !== 'pending') {
+            return 0;
+        }
+        $remaining = (int) now()->diffInSeconds($this->payment_deadline, false);
+        return max(0, $remaining);
+    }
+
+    /**
+     * Auto-cancel orders that have exceeded the 7-minute payment window
+     */
+    public static function autoCancelExpired()
+    {
+        $expiredOrders = self::where('status', 'pending')
+                             ->whereNull('payment_proof')
+                             ->where('created_at', '<=', now()->subMinutes(7))
+                             ->get();
+
+        foreach ($expiredOrders as $order) {
+            $order->update(['status' => 'cancelled']);
+            // Restore stock
+            if ($order->product) {
+                $order->product->increment('stock', $order->quantity);
+            }
+        }
+    }
+
     public static function generateOrderCode()
     {
         $date  = now()->format('Ymd');

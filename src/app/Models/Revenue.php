@@ -24,6 +24,13 @@ class Revenue extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function scopeActive($query)
+    {
+        return $query->whereHas('order', function ($q) {
+            $q->where('status', '!=', 'cancelled');
+        });
+    }
+
     public function getFormattedAmountAttribute()
     {
         return 'Rp ' . number_format($this->amount, 0, ',', '.');

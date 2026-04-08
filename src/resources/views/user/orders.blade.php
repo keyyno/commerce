@@ -23,6 +23,25 @@
                         </span>
                     </div>
 
+                    {{-- ⏰ Countdown badge for pending orders without payment --}}
+                    @if($order->status === 'pending' && !$order->payment_proof)
+                    <div class="mb-3">
+                        <div class="inline-flex items-center gap-2 bg-gradient-to-r from-red-50 to-orange-50 border border-red-200/60 rounded-xl px-3.5 py-2 shadow-sm">
+                            <div class="w-6 h-6 bg-gradient-to-br from-red-500 to-orange-500 rounded-lg flex items-center justify-center animate-pulse">
+                                <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-red-500 font-semibold uppercase tracking-wider leading-none">Batas Bayar</p>
+                                <span class="order-countdown text-sm font-bold font-mono text-red-600" data-remaining="{{ $order->remaining_seconds }}">
+                                    --:--
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    @endif
+
                     <h3 class="text-lg font-semibold">
                         {{ $order->product_name }}
                         @if($order->product_size)
@@ -88,4 +107,35 @@
 
 </section>
 
+@endsection
+
+@section('scripts')
+<script>
+// ⏰ Live countdown for order list
+document.querySelectorAll('.order-countdown').forEach(el => {
+    let remaining = parseInt(el.dataset.remaining, 10);
+    
+    function update() {
+        if (remaining <= 0) {
+            el.textContent = '00:00';
+            el.classList.add('text-gray-400');
+            // Reload page after 2s to reflect cancelled status
+            setTimeout(() => window.location.reload(), 2000);
+            return;
+        }
+        const m = Math.floor(remaining / 60);
+        const s = remaining % 60;
+        el.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+        
+        if (remaining <= 60) {
+            el.classList.remove('text-red-600');
+            el.classList.add('text-red-700', 'animate-pulse');
+        }
+        remaining--;
+        setTimeout(update, 1000);
+    }
+    
+    update();
+});
+</script>
 @endsection

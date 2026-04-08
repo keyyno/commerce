@@ -129,9 +129,15 @@
             </tr>
             @endif
             @if($order->shipped_at)
-            <tr>
+            <tr class="border-b border-gray-100">
                 <td class="py-3 text-gray-500 text-sm">Dikirim</td>
                 <td class="py-3 text-gray-800">{{ $order->shipped_at->format('d M Y, H:i') }}</td>
+            </tr>
+            @endif
+            @if($order->estimated_arrival_at)
+            <tr>
+                <td class="py-3 text-gray-500 text-sm">Estimasi Sampai</td>
+                <td class="py-3 text-blue-600 font-bold">{{ $order->estimated_arrival_at->format('d M Y') }}</td>
             </tr>
             @endif
         </table>
@@ -209,6 +215,43 @@
     @if($order->paid_at)
         <p class="text-sm text-gray-400 mt-3">Diupload: {{ $order->paid_at->format('d M Y, H:i') }}</p>
     @endif
+</div>
+@endif
+
+<!-- Refund Info -->
+@if($order->refund_requested_at)
+<div class="bg-red-50 border border-red-200 p-6 rounded-2xl shadow-sm mb-6">
+    <h2 class="text-lg font-bold text-red-800 mb-4 flex items-center gap-2">
+        <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 15v-1a4 4 0 00-4-4H8m0 0l3 3m-3-3l3-3m9 14V5a2 2 0 00-2-2H6a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z"/></svg>
+        Informasi Refund
+        @if($order->refund_status === 'pending')
+            <span class="bg-yellow-100 text-yellow-800 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2">Menunggu Persetujuan</span>
+        @elseif($order->refund_status === 'approved')
+            <span class="bg-green-100 text-green-800 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2">Disetujui</span>
+        @else
+            <span class="bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full text-xs font-semibold ml-2">Ditolak</span>
+        @endif
+    </h2>
+    <div class="space-y-4">
+        <div>
+            <p class="text-sm font-bold text-red-700 uppercase tracking-wider mb-1">Alasan Customer:</p>
+            <p class="text-gray-700 leading-relaxed">{{ $order->refund_reason }}</p>
+        </div>
+        @if($order->refund_proof)
+        <div>
+            <p class="text-sm font-bold text-red-700 uppercase tracking-wider mb-2">Bukti Pendukung:</p>
+            <a href="{{ asset('storage/' . $order->refund_proof) }}" target="_blank">
+                <img src="{{ asset('storage/' . $order->refund_proof) }}" class="max-w-md rounded-xl shadow-sm border border-red-200">
+            </a>
+        </div>
+        @endif
+        <div class="flex items-center gap-3 pt-2">
+            @if($order->refund_status === 'pending')
+                <a href="{{ route('staff.refunds') }}" class="bg-red-600 text-white px-5 py-2 rounded-xl text-sm font-semibold hover:bg-red-700 transition">Proses Refund</a>
+            @endif
+            <span class="text-xs text-red-400 italic">Diajukan pada: {{ $order->refund_requested_at->format('d M Y, H:i') }}</span>
+        </div>
+    </div>
 </div>
 @endif
 
@@ -293,6 +336,16 @@
         <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
         Update Status
     </h2>
+
+    @if($order->status === 'pending' && !$order->payment_proof)
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 flex items-start gap-3">
+            <svg class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <div>
+                <p class="text-amber-800 font-semibold text-sm">Pembayaran Belum Dilakukan</p>
+                <p class="text-amber-700 text-xs mt-1">Status tidak dapat diubah menjadi <strong>Confirmed</strong> sampai customer mengupload bukti pembayaran.</p>
+            </div>
+        </div>
+    @endif
     
     <form action="{{ route('staff.order.updateStatus', $order) }}" method="POST" class="space-y-4">
         @csrf
@@ -337,6 +390,12 @@
                        class="border border-gray-200 rounded-xl px-4 py-2.5 w-full focus:ring-2 focus:ring-blue-500 outline-none transition"
                        placeholder="Masukkan nomor resi">
             </div>
+
+            <div id="estimationField" style="display:none">
+                <label class="text-sm text-gray-600 font-medium block mb-1">Estimasi Sampai</label>
+                <input type="date" name="estimated_arrival_at" 
+                       class="border border-gray-200 rounded-xl px-4 py-2.5 w-full focus:ring-2 focus:ring-blue-500 outline-none transition">
+            </div>
         </div>
 
         @if(!empty($nextStatuses))
@@ -358,8 +417,10 @@
 <script>
 function toggleShippingFields() {
     const status = document.getElementById('statusSelect').value;
-    document.getElementById('courierField').style.display = status === 'shipped' ? 'block' : 'none';
-    document.getElementById('trackingField').style.display = status === 'shipped' ? 'block' : 'none';
+    const isShipped = status === 'shipped';
+    document.getElementById('courierField').style.display = isShipped ? 'block' : 'none';
+    document.getElementById('trackingField').style.display = isShipped ? 'block' : 'none';
+    document.getElementById('estimationField').style.display = isShipped ? 'block' : 'none';
 }
 toggleShippingFields();
 </script>

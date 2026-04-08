@@ -46,7 +46,7 @@ class StaffOrderController extends Controller
 
         // Stats
         $totalOrders     = Order::count();
-        $totalRevenue    = Revenue::sum('amount');
+        $totalRevenue    = Revenue::active()->sum('amount');
         $pendingOrders   = Order::where('status', 'pending')->count();
         $completedOrders = Order::where('status', 'delivered')->count();
 
@@ -136,6 +136,10 @@ class StaffOrderController extends Controller
             return back()->with('error', 'Order ini sudah diproses sebelumnya.');
         }
 
+        if (!$order->payment_proof) {
+            return back()->with('error', 'Bukti pembayaran belum diupload oleh customer.');
+        }
+
         $order->update([
             'status'       => 'confirmed',
             'confirmed_at' => now(),
@@ -213,11 +217,18 @@ class StaffOrderController extends Controller
     public function updateStatus(Request $request, Order $order)
     {
         $request->validate([
-            'status' => 'required|in:confirmed,processing,packed,shipped,cancelled',
+            'status'               => 'required|in:confirmed,processing,packed,shipped,cancelled',
+            'estimated_arrival_at' => 'nullable|date',
         ]);
 
         $newStatus = $request->status;
-        $data      = ['status' => $newStatus];
+
+        // Restriction: Cannot move from pending to anything except cancelled without payment proof
+        if ($order->status === 'pending' && $newStatus !== 'cancelled' && !$order->payment_proof) {
+            return back()->with('error', 'Bukti pembayaran belum diupload oleh customer. Status hanya bisa diubah menjadi Cancelled.');
+        }
+
+        $data = ['status' => $newStatus];
 
         if ($newStatus === 'confirmed' && $order->status === 'pending') {
             $data['confirmed_at'] = now();
@@ -237,9 +248,10 @@ class StaffOrderController extends Controller
                 'courier'         => 'required|in:jne,jnt,sicepat,anteraja,pos',
                 'tracking_number' => 'required|string',
             ]);
-            $data['courier']         = $request->courier;
-            $data['tracking_number'] = $request->tracking_number;
-            $data['shipped_at']      = now();
+            $data['courier']              = $request->courier;
+            $data['tracking_number']      = $request->tracking_number;
+            $data['estimated_arrival_at'] = $request->estimated_arrival_at;
+            $data['shipped_at']           = now();
         }
 
         if ($newStatus === 'cancelled' && $order->status === 'pending') {
@@ -282,15 +294,17 @@ class StaffOrderController extends Controller
     public function shipOrder(Request $request, Order $order)
     {
         $request->validate([
-            'courier'         => 'required|in:jne,jnt,sicepat,anteraja,pos',
-            'tracking_number' => 'required|string|max:100',
+            'courier'              => 'required|in:jne,jnt,sicepat,anteraja,pos',
+            'tracking_number'      => 'required|string|max:100',
+            'estimated_arrival_at' => 'nullable|date',
         ]);
 
         $order->update([
-            'status'          => 'shipped',
-            'courier'         => $request->courier,
-            'tracking_number' => $request->tracking_number,
-            'shipped_at'      => now(),
+            'status'               => 'shipped',
+            'courier'              => $request->courier,
+            'tracking_number'      => $request->tracking_number,
+            'estimated_arrival_at' => $request->estimated_arrival_at,
+            'shipped_at'           => now(),
         ]);
 
         return back()->with('success', 'Order ' . $order->order_code . ' berhasil dikirim dengan resi ' . $request->tracking_number);
@@ -383,7 +397,7 @@ class StaffOrderController extends Controller
         }
 
         // Revenue
-        $totalRevenue = Revenue::whereBetween('created_at', [$startDate, $endDate])->sum('amount');
+        $totalRevenue = Revenue::active()->whereBetween('created_at', [$startDate, $endDate])->sum('amount');
 
         // Orders stats
         $totalOrders      = Order::whereBetween('created_at', [$startDate, $endDate])->count();
@@ -434,7 +448,7 @@ class StaffOrderController extends Controller
 
         $current = $chartStart->copy();
         while ($current <= $chartEnd) {
-            $dayRevenue = Revenue::whereDate('created_at', $current)->sum('amount');
+            $dayRevenue = Revenue::active()->whereDate('created_at', $current)->sum('amount');
             $dayOrders  = Order::whereDate('created_at', $current)->count();
             $chartData[] = [
                 'date'    => $current->format('d M'),
@@ -485,7 +499,7 @@ class StaffOrderController extends Controller
             }
         }
 
-        $totalRevenue     = Revenue::whereBetween('created_at', [$startDate, $endDate])->sum('amount');
+        $totalRevenue     = Revenue::active()->whereBetween('created_at', [$startDate, $endDate])->sum('amount');
         $totalOrders      = Order::whereBetween('created_at', [$startDate, $endDate])->count();
         $completedOrders  = Order::whereBetween('created_at', [$startDate, $endDate])->where('status', 'delivered')->count();
         $cancelledOrders  = Order::whereBetween('created_at', [$startDate, $endDate])->where('status', 'cancelled')->count();
@@ -533,5 +547,61 @@ class StaffOrderController extends Controller
         $filename = 'laporan-terratrail-' . $startDate->format('Ymd') . '-' . $endDate->format('Ymd') . '.pdf';
 
         return $pdf->download($filename);
+    }
+
+    /**
+     * View all refund requests
+     */
+    public function refunds(Request $request)
+    {
+        $query = Order::with(['user', 'product'])
+                      ->whereNotNull('refund_requested_at')
+                      ->latest();
+
+        if ($request->filled('status')) {
+            $query->where('refund_status', $request->status);
+        }
+
+        $orders = $query->paginate(15);
+
+        return view('staff.refunds', compact('orders'));
+    }
+
+    /**
+     * Approve a refund request
+     */
+    public function approveRefund(Order $order)
+    {
+        if ($order->refund_status !== 'pending') {
+            return back()->with('error', 'Refund ini sudah diproses.');
+        }
+
+        $order->update([
+            'status'        => 'cancelled',
+            'refund_status' => 'approved',
+        ]);
+
+        // Restore stock
+        if ($order->product) {
+            $order->product->increment('stock', $order->quantity);
+        }
+
+        return back()->with('success', 'Refund untuk order ' . $order->order_code . ' telah disetujui! Status berubah menjadi Cancelled.');
+    }
+
+    /**
+     * Reject a refund request
+     */
+    public function rejectRefund(Order $order)
+    {
+        if ($order->refund_status !== 'pending') {
+            return back()->with('error', 'Refund ini sudah diproses.');
+        }
+
+        $order->update([
+            'refund_status' => 'rejected',
+        ]);
+
+        return back()->with('success', 'Refund untuk order ' . $order->order_code . ' ditolak.');
     }
 }

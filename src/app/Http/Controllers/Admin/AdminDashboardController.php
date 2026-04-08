@@ -20,10 +20,10 @@ class AdminDashboardController extends Controller
         $lastEnd    = $now->copy()->subMonth()->endOfMonth();
 
         // Revenue this month
-        $revenueThisMonth = Revenue::whereBetween('created_at', [$startMonth, $endMonth])
+        $revenueThisMonth = Revenue::active()->whereBetween('created_at', [$startMonth, $endMonth])
                                    ->sum('amount');
 
-        $revenueLastMonth = Revenue::whereBetween('created_at', [$lastStart, $lastEnd])
+        $revenueLastMonth = Revenue::active()->whereBetween('created_at', [$lastStart, $lastEnd])
                                    ->sum('amount');
 
         $revenueChange = $revenueLastMonth > 0
@@ -53,11 +53,11 @@ class AdminDashboardController extends Controller
         $months              = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
         for ($i = 1; $i <= 12; $i++) {
-            $revenueChartData[] = Revenue::whereYear('created_at', $now->year)
+            $revenueChartData[] = Revenue::active()->whereYear('created_at', $now->year)
                                         ->whereMonth('created_at', $i)
                                         ->sum('amount');
 
-            $revenueLastYearData[] = Revenue::whereYear('created_at', $now->year - 1)
+            $revenueLastYearData[] = Revenue::active()->whereYear('created_at', $now->year - 1)
                                            ->whereMonth('created_at', $i)
                                            ->sum('amount');
         }

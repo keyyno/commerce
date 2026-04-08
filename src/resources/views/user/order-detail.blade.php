@@ -73,9 +73,15 @@
                 </tr>
                 @endif
                 @if($order->tracking_number)
-                <tr>
+                <tr class="border-b">
                     <td class="py-2 text-gray-500">No. Resi</td>
                     <td class="py-2 font-mono">{{ $order->tracking_number }}</td>
+                </tr>
+                @endif
+                @if($order->estimated_arrival_at)
+                <tr>
+                    <td class="py-2 text-gray-500">Estimasi Sampai</td>
+                    <td class="py-2 text-blue-600 font-semibold">{{ $order->estimated_arrival_at->format('d M Y') }}</td>
                 </tr>
                 @endif
             </table>
@@ -153,22 +159,81 @@
                 <p class="text-sm text-green-600 mb-2">✅ Bukti sudah diupload</p>
                 <img src="{{ asset('storage/' . $order->payment_proof) }}" class="max-w-xs rounded-lg shadow">
             </div>
+
+            <div class="bg-green-50 border border-green-200 rounded-lg p-3 mt-4 text-sm text-green-800">
+                <p>💡 Bukti pembayaran sudah dikirim. Admin akan memverifikasi pembayaran Anda. Status akan berubah menjadi "Confirmed" setelah diverifikasi.</p>
+            </div>
+        @else
+            {{-- ⏰ COUNTDOWN TIMER --}}
+            <div id="countdown-section" class="mb-6">
+                <div class="bg-gradient-to-r from-red-50 via-orange-50 to-amber-50 border border-red-200/60 rounded-2xl p-5 shadow-sm">
+                    <div class="flex items-start gap-4">
+                        <div class="flex-shrink-0">
+                            <div class="w-12 h-12 bg-gradient-to-br from-red-500 to-orange-500 rounded-xl flex items-center justify-center shadow-lg shadow-red-200/50 animate-pulse">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold text-red-800 text-base">Segera Upload Bukti Pembayaran!</h3>
+                            <p class="text-sm text-red-600 mt-1">Pesanan akan otomatis <strong>dibatalkan</strong> jika bukti pembayaran tidak dikirim dalam waktu:</p>
+                            
+                            {{-- Timer Display --}}
+                            <div class="mt-4 flex items-center gap-3">
+                                <div class="bg-white/80 backdrop-blur rounded-xl px-5 py-3 shadow-inner border border-red-100">
+                                    <span id="countdown-timer" class="text-3xl font-black text-red-600 font-mono tabular-nums">07:00</span>
+                                </div>
+                            </div>
+
+                            {{-- Progress Bar --}}
+                            <div class="mt-3 w-full bg-red-100 rounded-full h-2 overflow-hidden">
+                                <div id="countdown-progress" class="h-full bg-gradient-to-r from-green-500 via-yellow-500 to-red-500 rounded-full transition-all duration-1000 ease-linear" style="width: 100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Expired Banner (hidden by default, shown by JS) --}}
+            <div id="expired-banner" class="mb-6 hidden">
+                <div class="bg-red-100 border border-red-300 rounded-2xl p-5 text-center">
+                    <div class="w-14 h-14 bg-red-200 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </div>
+                    <h3 class="font-bold text-red-800 text-lg">Waktu Pembayaran Habis!</h3>
+                    <p class="text-sm text-red-600 mt-1">Pesanan Anda akan otomatis dibatalkan. Halaman akan di-refresh...</p>
+                </div>
+            </div>
+
+            <form method="POST" action="{{ route('user.orders.payment', $order) }}" enctype="multipart/form-data" class="flex items-end gap-4" id="payment-form">
+                @csrf
+                <div class="flex-1">
+                    <label class="text-sm text-gray-600 block mb-1">Pilih gambar bukti pembayaran</label>
+                    <input type="file" name="payment_proof" accept="image/*" required
+                           class="border rounded-lg px-3 py-2 w-full">
+                </div>
+                <button class="bg-green-600 text-white px-6 py-3 rounded-xl hover:bg-green-700 transition font-medium">
+                    Upload
+                </button>
+            </form>
+
+            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-4 text-sm text-yellow-800">
+                <p>💡 Setelah upload bukti, admin akan memverifikasi pembayaran Anda. Status akan berubah menjadi "Confirmed" setelah diverifikasi.</p>
+            </div>
         @endif
 
-        <form method="POST" action="{{ route('user.orders.payment', $order) }}" enctype="multipart/form-data" class="flex items-end gap-4">
-            @csrf
-            <div class="flex-1">
-                <label class="text-sm text-gray-600 block mb-1">Pilih gambar bukti pembayaran</label>
-                <input type="file" name="payment_proof" accept="image/*" required
-                       class="border rounded-lg px-3 py-2 w-full">
-            </div>
-            <button class="bg-green-600 text-white px-6 py-3 rounded-xl hover:bg-green-700 transition font-medium">
-                Upload
-            </button>
-        </form>
-
-        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-4 text-sm text-yellow-800">
-            <p>💡 Setelah upload bukti, admin akan memverifikasi pembayaran Anda. Status akan berubah menjadi "Confirmed" setelah diverifikasi.</p>
+        <div class="mt-6 border-t pt-4">
+            <form method="POST" action="{{ route('user.orders.cancel', $order) }}" 
+                  onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pesanan ini? Stok produk akan dikembalikan.')">
+                @csrf
+                <button type="submit" class="text-red-600 font-medium hover:underline text-sm flex items-center gap-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    Batalkan Pesanan
+                </button>
+            </form>
         </div>
     </div>
     @endif
@@ -254,6 +319,64 @@
     </div>
     @endif
 
+    {{-- REFUND SECTION --}}
+    @if(in_array($order->status, ['confirmed', 'processing', 'packed', 'shipped']) && !$order->refund_requested_at)
+    <div class="bg-white rounded-2xl shadow-md p-6 mt-6">
+        <h2 class="font-semibold mb-4 text-red-600 flex items-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 15v-1a4 4 0 00-4-4H8m0 0l3 3m-3-3l3-3m9 14V5a2 2 0 00-2-2H6a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2z"/></svg>
+            Ajukan Refund (Pengembalian Dana)
+        </h2>
+        <p class="text-sm text-gray-500 mb-4">Ingin membatalkan pesanan dan meminta dana kembali? Silakan isi formulir di bawah ini.</p>
+        
+        <form method="POST" action="{{ route('user.orders.refund', $order) }}" enctype="multipart/form-data" class="space-y-4">
+            @csrf
+            <div>
+                <label class="text-sm text-gray-600 font-medium block mb-1">Alasan Refund</label>
+                <textarea name="refund_reason" rows="3" required minlength="10"
+                          class="border rounded-xl px-4 py-3 w-full focus:ring-2 focus:ring-red-500 outline-none transition text-sm"
+                          placeholder="Jelaskan alasan Anda mengajukan refund (Min. 10 karakter)..."></textarea>
+            </div>
+            <div>
+                <label class="text-sm text-gray-600 font-medium block mb-1">Bukti Pendukung (Opsional)</label>
+                <input type="file" name="refund_proof" accept="image/*"
+                       class="border rounded-xl px-3 py-2 w-full text-sm">
+            </div>
+            <button type="submit" onclick="return confirm('Apakah Anda yakin ingin mengajukan refund?')"
+                    class="w-full bg-red-50 text-red-600 py-3 rounded-xl hover:bg-red-100 transition font-semibold text-sm border border-red-100 flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                Kirim Permintaan Refund
+            </button>
+        </form>
+    </div>
+    @endif
+
+    @if($order->refund_requested_at)
+    <div class="bg-white rounded-2xl shadow-md p-6 mt-6 border-l-4 border-red-500">
+        <h2 class="font-bold text-lg text-gray-800 mb-4 flex items-center gap-2">
+            Status Refund
+            @if($order->refund_status === 'pending')
+                <span class="bg-yellow-100 text-yellow-800 px-2.5 py-0.5 rounded-full text-xs font-semibold">Menunggu Verifikasi</span>
+            @elseif($order->refund_status === 'approved')
+                <span class="bg-green-100 text-green-800 px-2.5 py-0.5 rounded-full text-xs font-semibold">Disetujui</span>
+            @else
+                <span class="bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full text-xs font-semibold">Ditolak</span>
+            @endif
+        </h2>
+        <div class="bg-gray-50 rounded-xl p-4 mb-4">
+            <p class="text-xs font-bold text-gray-400 tracking-wider uppercase mb-1">Alasan Anda:</p>
+            <p class="text-gray-700 text-sm">{{ $order->refund_reason }}</p>
+            <p class="text-[10px] text-gray-400 mt-2">Diajukan pada: {{ $order->refund_requested_at->format('d M Y, H:i') }}</p>
+        </div>
+        @if($order->refund_status === 'pending')
+            <p class="text-sm text-gray-500 italic">⚠️ Staff kami sedang meninjau permintaan refund Anda. Mohon tunggu informasi selanjutnya.</p>
+        @elseif($order->refund_status === 'approved')
+            <p class="text-sm text-green-600 font-medium">✅ Permintaan refund telah disetujui. Dana akan dikembalikan sesuai dengan metode pembayaran Anda.</p>
+        @else
+            <p class="text-sm text-red-600 font-medium">❌ Permintaan refund ditolak oleh staff. Jika ada pertanyaan, silakan hubungi layanan pelanggan.</p>
+        @endif
+    </div>
+    @endif
+
     {{-- DELIVERED SUCCESS --}}
     @if($order->status === 'delivered')
     <div class="bg-white rounded-2xl shadow-md p-6">
@@ -300,5 +423,69 @@ function previewImage(input) {
         reader.readAsDataURL(input.files[0]);
     }
 }
+
+// ⏰ Countdown Timer for Payment Deadline
+(function() {
+    const countdownSection = document.getElementById('countdown-section');
+    if (!countdownSection) return;
+
+    const TOTAL_SECONDS = 7 * 60;
+    let remainingSeconds = {{ $order->remaining_seconds ?? 0 }};
+
+    const timerEl = document.getElementById('countdown-timer');
+    const progressEl = document.getElementById('countdown-progress');
+    const expiredBanner = document.getElementById('expired-banner');
+    const paymentForm = document.getElementById('payment-form');
+
+    function updateDisplay() {
+        const mins = Math.floor(remainingSeconds / 60);
+        const secs = remainingSeconds % 60;
+        timerEl.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+
+        // Update progress bar
+        const progress = (remainingSeconds / TOTAL_SECONDS) * 100;
+        progressEl.style.width = progress + '%';
+
+        // Color changes based on urgency
+        if (remainingSeconds <= 60) {
+            timerEl.classList.add('animate-pulse');
+            countdownSection.querySelector('.bg-gradient-to-r').classList.add('ring-2', 'ring-red-400', 'ring-offset-2');
+        } else if (remainingSeconds <= 180) {
+            timerEl.className = timerEl.className.replace('text-red-600', 'text-orange-600');
+        }
+    }
+
+    function onExpired() {
+        clearInterval(timer);
+        countdownSection.classList.add('hidden');
+        expiredBanner.classList.remove('hidden');
+
+        if (paymentForm) {
+            paymentForm.querySelectorAll('input, button').forEach(el => {
+                el.disabled = true;
+                el.classList.add('opacity-50', 'cursor-not-allowed');
+            });
+        }
+
+        setTimeout(() => { window.location.reload(); }, 3000);
+    }
+
+    if (remainingSeconds <= 0) {
+        onExpired();
+    } else {
+        updateDisplay();
+    }
+
+    const timer = setInterval(() => {
+        remainingSeconds--;
+        if (remainingSeconds <= 0) {
+            remainingSeconds = 0;
+            updateDisplay();
+            onExpired();
+        } else {
+            updateDisplay();
+        }
+    }, 1000);
+})();
 </script>
 @endsection

@@ -55,6 +55,12 @@ class AdminOrderController extends Controller
         ]);
 
         $newStatus = $request->status;
+
+        // Restriction: Cannot move from pending to anything except cancelled without payment proof
+        if ($order->status === 'pending' && $newStatus !== 'cancelled' && !$order->payment_proof) {
+            return back()->with('error', 'Bukti pembayaran belum diupload oleh customer. Status hanya bisa diubah menjadi Cancelled.');
+        }
+
         $data      = ['status' => $newStatus];
 
         // When confirmed → create revenue entry
