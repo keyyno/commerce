@@ -21,11 +21,29 @@ class CheckoutController extends Controller
 
     public function index()
     {
+        // Only show payment upload section if redirected from store() (checkout_success flash)
+        $checkoutOrders = collect();
+
+        if (session('checkout_success')) {
+            $checkoutOrderIds = session('checkout_order_ids', []);
+
+            if (!empty($checkoutOrderIds)) {
+                $checkoutOrders = Order::with('product')
+                                       ->where('user_id', Auth::id())
+                                       ->whereIn('id', $checkoutOrderIds)
+                                       ->latest()
+                                       ->get();
+            }
+        } else {
+            // Clear stale session from previous checkout
+            session()->forget('checkout_order_ids');
+        }
+
         $carts = Cart::with('product.sizes')
                      ->where('user_id', Auth::id())
                      ->get();
 
-        if ($carts->isEmpty()) {
+        if ($carts->isEmpty() && $checkoutOrders->isEmpty()) {
             return redirect()->route('user.cart')
                              ->with('error', 'Keranjang kosong.');
         }
@@ -38,7 +56,7 @@ class CheckoutController extends Controller
                                ->orderByDesc('is_default')
                                ->get();
 
-        return view('user.checkout', compact('carts', 'subtotal', 'shippingCost', 'total', 'user', 'addresses'));
+        return view('user.checkout', compact('carts', 'subtotal', 'shippingCost', 'total', 'user', 'addresses', 'checkoutOrders'));
     }
 
     public function store(Request $request)
@@ -48,6 +66,7 @@ class CheckoutController extends Controller
             'customer_phone'   => 'required|string|max:20',
             'shipping_address' => 'required|string',
             'payment_method'   => 'required|in:transfer,qris',
+            'payment_proof'    => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
         $carts = Cart::with('product.sizes')
@@ -64,6 +83,7 @@ class CheckoutController extends Controller
         DB::beginTransaction();
         try {
             $isFirstItem = true;
+            $orderIds = [];
 
             foreach ($carts as $cart) {
                 $product = $cart->product;
@@ -88,7 +108,7 @@ class CheckoutController extends Controller
                 // Add shipping cost to the first item only
                 $itemShipping = $isFirstItem ? $shippingCost : 0;
 
-                Order::create([
+                $newOrder = Order::create([
                     'order_code'       => Order::generateOrderCode(),
                     'user_id'          => Auth::id(),
                     'product_id'       => $product->id,
@@ -104,6 +124,7 @@ class CheckoutController extends Controller
                     'payment_method'   => $request->payment_method,
                     'status'           => 'pending',
                 ]);
+                $orderIds[] = $newOrder->id;
 
                 // Decrement stock from the correct place
                 if ($cart->size && $product->hasSizes()) {
@@ -118,14 +139,30 @@ class CheckoutController extends Controller
             }
 
             Cart::where('user_id', Auth::id())->delete();
+
+            // Handle optional payment proof upload
+            if ($request->hasFile('payment_proof')) {
+                $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+                Order::whereIn('id', $orderIds)->update(['payment_proof' => $path]);
+            }
+
             DB::commit();
 
-            return redirect()->route('user.orders')
-                             ->with('success', 'Pesanan berhasil dibuat! Silakan upload bukti pembayaran.');
+            session(['checkout_order_ids' => $orderIds]);
+
+            return redirect()->route('user.checkout')->with('checkout_success', true);
 
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Show checkout success page — redirects to checkout.
+     */
+    public function success()
+    {
+        return redirect()->route('user.checkout');
     }
 }
